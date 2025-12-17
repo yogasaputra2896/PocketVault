@@ -11,6 +11,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import FaviconImage from '../../components/FaviconImage';
+import DatabaseService from '../../services/database';
 
 const AccountDetailScreen = ({ route, navigation }) => {
   const { account } = route.params;
@@ -289,7 +290,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 8,
-    paddingVertical: 12,
+    paddingVertical: 8,
   },
   toggleButtonText: {
     marginLeft: 6,
