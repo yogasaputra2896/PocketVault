@@ -15,6 +15,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import DatabaseService from '../../services/database';
 import EncryptionService from '../../services/encryption';
+import { getFaviconUrl } from '../../services/favicon';
+
 
 const AccountFormScreen = ({ route, navigation }) => {
   const { mode, account } = route.params || { mode: 'add' };
@@ -40,7 +42,13 @@ const AccountFormScreen = ({ route, navigation }) => {
       setPassword(account.password);
       setNote(account.note || '');
     }
-  }, []);
+  }, [isEditMode, account]);
+
+  useEffect(() => {
+    setPasswordStrength(checkPasswordStrength(password));
+  }, [password]);
+
+
 
   const validateForm = () => {
     if (!siteName.trim()) {
@@ -70,14 +78,16 @@ const AccountFormScreen = ({ route, navigation }) => {
       const encryptedNote = note.trim() 
         ? await EncryptionService.encryptText(note.trim())
         : '';
+      const logoUrl = await getFaviconUrl(siteName);
 
       const accountData = {
         site_name: siteName.trim(),
         username: encryptedUsername,
         password: encryptedPassword,
         note: encryptedNote,
-        logo_url: '', // TODO: Implement logo fetching
+        logo_url: logoUrl || '',
       };
+
 
       if (isEditMode) {
         await DatabaseService.updateAccount(account.id, accountData);
@@ -90,7 +100,7 @@ const AccountFormScreen = ({ route, navigation }) => {
           { text: 'OK', onPress: () => navigation.goBack() }
         ]);
       }
-
+      console.log('Favicon URL:', await getFaviconUrl(siteName));
       setLoading(false);
     } catch (error) {
       console.error('Error saving account:', error);
@@ -100,15 +110,19 @@ const AccountFormScreen = ({ route, navigation }) => {
   };
 
   const generatePassword = () => {
-    const length = 16;
-    const charset = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*';
+    const length = 20;
+    const charset =
+      'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*';
+
     let newPassword = '';
     for (let i = 0; i < length; i++) {
       newPassword += charset.charAt(Math.floor(Math.random() * charset.length));
     }
+
     setPassword(newPassword);
     Alert.alert('Password Generated', 'Password kuat telah dibuat!');
   };
+
 
   const checkPasswordStrength = (pwd) => {
     let score = 0;
@@ -190,10 +204,7 @@ const AccountFormScreen = ({ route, navigation }) => {
                 style={styles.input}
                 placeholder="Masukkan password"
                 value={password}
-                onChangeText={(text) => {
-                  setPassword(text);
-                  setPasswordStrength(checkPasswordStrength(text));
-                }}
+                onChangeText={setPassword}
                 secureTextEntry={!showPassword}
                 autoCapitalize="none"
               />

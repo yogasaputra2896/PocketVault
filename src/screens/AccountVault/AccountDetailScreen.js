@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import FaviconImage from '../../components/FaviconImage';
 
 const AccountDetailScreen = ({ route, navigation }) => {
   const { account } = route.params;
@@ -24,33 +25,60 @@ const AccountDetailScreen = ({ route, navigation }) => {
     navigation.navigate('AccountForm', { mode: 'edit', account });
   };
 
-  const InfoRow = ({ icon, label, value, copyable = false, secure = false }) => {
-    const displayValue = secure && !showPassword ? '••••••••' : value;
-
-    return (
-      <View style={styles.infoRow}>
-        <View style={styles.infoHeader}>
-          <Ionicons name={icon} size={20} color="#007AFF" />
-          <Text style={styles.infoLabel}>{label}</Text>
-        </View>
-        
-        <View style={styles.infoValueContainer}>
-          <Text style={[styles.infoValue, !value && styles.emptyValue]}>
-            {value || 'Tidak ada'}
-          </Text>
-          
-          {copyable && value && (
-            <Pressable
-              style={styles.copyButton}
-              onPress={() => copyToClipboard(value, label)}
-            >
-              <Ionicons name="copy-outline" size={20} color="#007AFF" />
-            </Pressable>
-          )}
-        </View>
-      </View>
+  const handleDelete = () => {
+    Alert.alert(
+      'Hapus Akun',
+      `Anda yakin ingin menghapus akun ${account.site_name}?`,
+      [
+        { text: 'Batal', style: 'cancel' },
+        {
+          text: 'Hapus',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await DatabaseService.deleteAccount(account.id);
+              Alert.alert('Sukses', 'Akun berhasil dihapus');
+              navigation.goBack(); // Kembali ke list akun
+            } catch (error) {
+              console.error('Error deleting account:', error);
+              Alert.alert('Error', 'Gagal menghapus akun');
+            }
+          },
+        },
+      ]
     );
   };
+
+
+  const InfoRow = ({ icon, label, value, copyable = false, secure = false }) => {
+  const displayValue = secure && !showPassword ? '••••••••' : value;
+
+  return (
+    <View style={styles.infoRow}>
+      <View style={styles.infoHeader}>
+        <Ionicons name={icon} size={20} color="#007AFF" />
+        <Text style={styles.infoLabel}>{label}</Text>
+      </View>
+
+      <View style={styles.infoValueContainer}>
+        {/* Ganti value dengan displayValue */}
+        <Text style={[styles.infoValue, !value && styles.emptyValue]}>
+          {displayValue || 'Tidak ada'}
+        </Text>
+
+        {copyable && value && (
+          <Pressable
+            style={styles.copyButton}
+            onPress={() => copyToClipboard(value, label)}
+          >
+            <Ionicons name="copy-outline" size={20} color="#007AFF" />
+          </Pressable>
+        )}
+      </View>
+    </View>
+  );
+};
+
 
   return (
     <SafeAreaView style={styles.container}>
@@ -62,7 +90,7 @@ const AccountDetailScreen = ({ route, navigation }) => {
         {/* Header Card */}
         <View style={styles.headerCard}>
           <View style={styles.logoContainer}>
-            <Ionicons name="globe" size={40} color="#007AFF" />
+            <FaviconImage uri={account.logo_url} size={40} key={account.id} />
           </View>
           <Text style={styles.siteName}>{account.site_name}</Text>
           <Text style={styles.createdDate}>
@@ -136,7 +164,16 @@ const AccountDetailScreen = ({ route, navigation }) => {
             <Ionicons name="pencil" size={20} color="#fff" />
             <Text style={styles.editButtonText}>Edit Akun</Text>
           </Pressable>
+
+          <Pressable
+            style={[styles.editButton, { backgroundColor: '#FF3B30', marginTop: 12 }]}
+            onPress={handleDelete}
+          >
+            <Ionicons name="trash" size={20} color="#fff" />
+            <Text style={styles.editButtonText}>Hapus Akun</Text>
+          </Pressable>
         </View>
+
 
         {/* Metadata */}
         <View style={styles.metadata}>
@@ -179,7 +216,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F0F8FF',
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 0,
   },
   siteName: {
     fontSize: 24,
@@ -202,8 +239,8 @@ const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 20,
+    borderRadius: 12,
+    padding: 16,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
@@ -211,7 +248,7 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   infoRow: {
-    marginBottom: 16,
+    marginBottom: 0,
   },
   infoHeader: {
     flexDirection: 'row',
@@ -219,7 +256,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   infoLabel: {
-    marginLeft: 8,
+    marginLeft: 6,
     fontSize: 14,
     fontWeight: '500',
     color: '#666',
@@ -255,7 +292,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   toggleButtonText: {
-    marginLeft: 8,
+    marginLeft: 6,
     fontSize: 14,
     color: '#007AFF',
     fontWeight: '500',
@@ -316,6 +353,10 @@ const styles = StyleSheet.create({
   metadataText: {
     fontSize: 12,
     color: '#999',
+  },
+  siteLogo: {
+    width: 28,
+    height: 28,
   },
 });
 

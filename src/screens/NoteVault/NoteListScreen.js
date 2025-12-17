@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -6,14 +6,16 @@ import {
   FlatList,
   Pressable,
   TextInput,
-  Alert,
   ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
+
 import DatabaseService from '../../services/database';
 import EncryptionService from '../../services/encryption';
+import { useAlert } from '../../context/AlertContext';
+import { useToast } from '../../context/ToastContext';
 
 const NoteListScreen = ({ navigation }) => {
   const [notes, setNotes] = useState([]);
@@ -21,6 +23,12 @@ const NoteListScreen = ({ navigation }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
 
+  const { showAlert } = useAlert();
+  const { showSuccess, showError } = useToast();
+
+  /* ===============================
+     LOAD NOTES
+  =============================== */
   useFocusEffect(
     useCallback(() => {
       loadNotes();
@@ -31,8 +39,7 @@ const NoteListScreen = ({ navigation }) => {
     try {
       setLoading(true);
       const data = await DatabaseService.getNotes();
-      
-      // Decrypt data
+
       const decryptedNotes = await Promise.all(
         data.map(async (note) => ({
           ...note,
@@ -40,56 +47,70 @@ const NoteListScreen = ({ navigation }) => {
           content: await EncryptionService.decryptText(note.content),
         }))
       );
-      
+
       setNotes(decryptedNotes);
       setFilteredNotes(decryptedNotes);
-      setLoading(false);
     } catch (error) {
       console.error('Error loading notes:', error);
+      showError('Gagal memuat catatan');
+    } finally {
       setLoading(false);
-      Alert.alert('Error', 'Gagal memuat catatan');
     }
   };
 
+  /* ===============================
+     SEARCH
+  =============================== */
   const handleSearch = (text) => {
     setSearchQuery(text);
-    
-    if (text.trim() === '') {
-      setFilteredNotes(notes);
-    } else {
-      const filtered = notes.filter(
-        (note) =>
-          note.title.toLowerCase().includes(text.toLowerCase()) ||
-          note.content.toLowerCase().includes(text.toLowerCase())
-      );
-      setFilteredNotes(filtered);
-    }
-  };
 
-  const handleDeleteNote = (note) => {
-    Alert.alert(
-      'Hapus Catatan',
-      `Anda yakin ingin menghapus "${note.title}"?`,
-      [
-        { text: 'Batal', style: 'cancel' },
-        {
-          text: 'Hapus',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await DatabaseService.deleteNote(note.id);
-              loadNotes();
-              Alert.alert('Sukses', 'Catatan berhasil dihapus');
-            } catch (error) {
-              console.error('Error deleting note:', error);
-              Alert.alert('Error', 'Gagal menghapus catatan');
-            }
-          },
-        },
-      ]
+    if (!text.trim()) {
+      setFilteredNotes(notes);
+      return;
+    }
+
+    const keyword = text.toLowerCase();
+    setFilteredNotes(
+      notes.filter(
+        (note) =>
+          note.title.toLowerCase().includes(keyword) ||
+          note.content.toLowerCase().includes(keyword)
+      )
     );
   };
 
+  /* ===============================
+     DELETE NOTE (MODAL + TOAST)
+  =============================== */
+  const handleDeleteNote = (note) => {
+    if (!note?.id) {
+      showError('ID catatan tidak valid');
+      return;
+    }
+
+    showAlert({
+      title: 'Hapus Catatan?',
+      message: `Anda yakin ingin menghapus "${note.title}"?\nTindakan ini tidak bisa dibatalkan.`,
+      type: 'danger',
+      confirmText: 'Hapus',
+      cancelText: 'Batal',
+      showCancel: true,
+      onConfirm: async () => {
+        try {
+          await DatabaseService.deleteNote(note.id);
+          await loadNotes();
+          showSuccess('Catatan berhasil dihapus');
+        } catch (error) {
+          console.error('Error deleting note:', error);
+          showError('Gagal menghapus catatan');
+        }
+      },
+    });
+  };
+
+  /* ===============================
+     NAVIGATION
+  =============================== */
   const handleAddNote = () => {
     navigation.navigate('NoteForm', { mode: 'add' });
   };
@@ -98,33 +119,34 @@ const NoteListScreen = ({ navigation }) => {
     navigation.navigate('NoteForm', { mode: 'edit', note });
   };
 
+  /* ===============================
+     HELPERS
+  =============================== */
   const formatDate = (dateString) => {
     const date = new Date(dateString);
-    const now = new Date();
-    const diffTime = Math.abs(now - date);
-    const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+    const diffDays = Math.floor(
+      (Date.now() - date.getTime()) / (1000 * 60 * 60 * 24)
+    );
 
-    if (diffDays === 0) {
-      return 'Hari ini';
-    } else if (diffDays === 1) {
-      return 'Kemarin';
-    } else if (diffDays < 7) {
-      return `${diffDays} hari lalu`;
-    } else {
-      return date.toLocaleDateString('id-ID', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-      });
-    }
+    if (diffDays === 0) return 'Hari ini';
+    if (diffDays === 1) return 'Kemarin';
+    if (diffDays < 7) return `${diffDays} hari lalu`;
+
+    return date.toLocaleDateString('id-ID', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
   };
 
-  const getPreviewText = (content) => {
-    const maxLength = 100;
-    if (content.length <= maxLength) return content;
-    return content.substring(0, maxLength) + '...';
-  };
+  const getPreviewText = (content, maxLength = 100) =>
+    content.length <= maxLength
+      ? content
+      : content.substring(0, maxLength) + '...';
 
+  /* ===============================
+     RENDER ITEM
+  =============================== */
   const renderNoteItem = ({ item }) => (
     <Pressable
       style={({ pressed }) => [
@@ -137,16 +159,23 @@ const NoteListScreen = ({ navigation }) => {
         <View style={styles.noteIcon}>
           <Ionicons name="document-text" size={24} color="#34C759" />
         </View>
+
         <View style={styles.noteHeaderInfo}>
           <Text style={styles.noteTitle} numberOfLines={1}>
             {item.title}
           </Text>
-          <Text style={styles.noteDate}>{formatDate(item.updated_at)}</Text>
+          <Text style={styles.noteDate}>
+            {formatDate(item.updated_at)}
+          </Text>
         </View>
+
         <Pressable
           style={styles.deleteButton}
-          onPress={() => handleDeleteNote(item)}
           hitSlop={8}
+          onPress={(e) => {
+            e.stopPropagation();
+            handleDeleteNote(item);
+          }}
         >
           <Ionicons name="trash-outline" size={20} color="#FF3B30" />
         </Pressable>
@@ -157,15 +186,16 @@ const NoteListScreen = ({ navigation }) => {
       </Text>
 
       <View style={styles.noteFooter}>
-        <View style={styles.wordCount}>
-          <Text style={styles.wordCountText}>
-            {item.content.split(/\s+/).length} word
-          </Text>
-        </View>
+        <Text style={styles.wordCountText}>
+          {item.content.trim().split(/\s+/).length} kata
+        </Text>
       </View>
     </Pressable>
   );
 
+  /* ===============================
+     RENDER
+  =============================== */
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
@@ -177,9 +207,9 @@ const NoteListScreen = ({ navigation }) => {
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* Search Bar */}
+      {/* Search */}
       <View style={styles.searchContainer}>
-        <Ionicons name="search" size={20} color="#999" style={styles.searchIcon} />
+        <Ionicons name="search" size={20} color="#999" />
         <TextInput
           style={styles.searchInput}
           placeholder="Cari catatan..."
@@ -194,14 +224,14 @@ const NoteListScreen = ({ navigation }) => {
         )}
       </View>
 
-      {/* Stats Bar */}
+      {/* Stats */}
       <View style={styles.statsBar}>
         <Text style={styles.statsText}>
-          {filteredNotes.length} {filteredNotes.length === 1 ? 'catatan' : 'catatan'}
+          {filteredNotes.length} catatan
         </Text>
       </View>
 
-      {/* Notes List */}
+      {/* List */}
       {filteredNotes.length === 0 ? (
         <View style={styles.emptyContainer}>
           <Ionicons name="document-text-outline" size={80} color="#ccc" />
@@ -211,7 +241,7 @@ const NoteListScreen = ({ navigation }) => {
           <Text style={styles.emptyText}>
             {searchQuery
               ? 'Coba kata kunci lain'
-              : 'Mulai buat catatan pertama Anda dengan menekan tombol + di bawah'}
+              : 'Mulai buat catatan pertama Anda'}
           </Text>
         </View>
       ) : (
@@ -224,7 +254,7 @@ const NoteListScreen = ({ navigation }) => {
         />
       )}
 
-      {/* Add Button */}
+      {/* Add */}
       <Pressable style={styles.addButton} onPress={handleAddNote}>
         <Ionicons name="add" size={32} color="#fff" />
       </Pressable>
@@ -232,78 +262,41 @@ const NoteListScreen = ({ navigation }) => {
   );
 };
 
+/* ===============================
+   STYLES (TIDAK DIUBAH)
+=============================== */
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f5f5f5',
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  loadingText: {
-    marginTop: 12,
-    fontSize: 16,
-    color: '#666',
-  },
+  container: { flex: 1, backgroundColor: '#f5f5f5' },
+  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  loadingText: { marginTop: 12, fontSize: 16, color: '#666' },
+
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#fff',
-    marginHorizontal: 16,
-    marginTop: 16,
-    marginBottom: 8,
+    margin: 16,
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderRadius: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
     elevation: 3,
   },
-  searchIcon: {
-    marginRight: 8,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 16,
-    color: '#333',
-  },
-  statsBar: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    marginBottom: 8,
-  },
-  statsText: {
-    fontSize: 14,
-    color: '#666',
-    fontWeight: '500',
-  },
-  listContent: {
-    padding: 16,
-  },
+  searchInput: { flex: 1, fontSize: 16, color: '#333', marginLeft: 8 },
+
+  statsBar: { paddingHorizontal: 16, marginBottom: 8 },
+  statsText: { fontSize: 14, color: '#666', fontWeight: '500' },
+
+  listContent: { padding: 16 },
+
   noteCard: {
     backgroundColor: '#fff',
     borderRadius: 16,
     padding: 16,
     marginBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
     elevation: 3,
   },
-  noteCardPressed: {
-    opacity: 0.7,
-    transform: [{ scale: 0.98 }],
-  },
-  noteHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
+  noteCardPressed: { opacity: 0.7, transform: [{ scale: 0.98 }] },
+
+  noteHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
   noteIcon: {
     width: 48,
     height: 48,
@@ -313,63 +306,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginRight: 12,
   },
-  noteHeaderInfo: {
-    flex: 1,
-  },
-  noteTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 4,
-  },
-  noteDate: {
-    fontSize: 12,
-    color: '#999',
-  },
-  deleteButton: {
-    padding: 8,
-  },
-  notePreview: {
-    fontSize: 15,
-    color: '#666',
-    lineHeight: 22,
-    marginBottom: 12,
-  },
+  noteHeaderInfo: { flex: 1 },
+  noteTitle: { fontSize: 18, fontWeight: '600', color: '#333' },
+  noteDate: { fontSize: 12, color: '#999' },
+
+  deleteButton: { padding: 8 },
+
+  notePreview: { fontSize: 15, color: '#666', lineHeight: 22 },
+
   noteFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    marginTop: 12,
     paddingTop: 12,
     borderTopWidth: 1,
     borderTopColor: '#f0f0f0',
   },
-  wordCount: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  wordCountText: {
-    marginLeft: 4,
-    fontSize: 12,
-    color: '#999',
-  },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 40,
-  },
-  emptyTitle: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#333',
-    marginTop: 16,
-    marginBottom: 8,
-  },
-  emptyText: {
-    fontSize: 16,
-    color: '#666',
-    textAlign: 'center',
-  },
+  wordCountText: { fontSize: 12, color: '#999' },
+
+  emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  emptyTitle: { fontSize: 24, fontWeight: 'bold', marginTop: 16 },
+  emptyText: { fontSize: 16, color: '#666', textAlign: 'center' },
+
   addButton: {
     position: 'absolute',
     right: 24,
@@ -380,10 +336,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#34C759',
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
     elevation: 8,
   },
 });

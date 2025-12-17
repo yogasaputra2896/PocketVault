@@ -14,6 +14,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import DatabaseService from '../../services/database';
 import EncryptionService from '../../services/encryption';
+import { Image } from 'react-native';
+import FaviconImage from '../../components/FaviconImage';
 
 const AccountListScreen = ({ navigation }) => {
   const [accounts, setAccounts] = useState([]);
@@ -45,6 +47,7 @@ const AccountListScreen = ({ navigation }) => {
       setAccounts(decryptedAccounts);
       setFilteredAccounts(decryptedAccounts);
       setLoading(false);
+      console.log('ACCOUNTS FROM DB:', data);
     } catch (error) {
       console.error('Error loading accounts:', error);
       setLoading(false);
@@ -122,7 +125,7 @@ const AccountListScreen = ({ navigation }) => {
       <View style={styles.siteContainer}>
         <View style={styles.siteHeader}>
           <View style={styles.siteIconContainer}>
-            <Ionicons name="globe-outline" size={24} color="#007AFF" />
+            <FaviconImage uri={siteAccounts[0]?.logo_url} style={styles.siteLogo} />
           </View>
           <View style={styles.siteInfo}>
             <Text style={styles.siteName}>{siteName}</Text>
@@ -361,6 +364,11 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 8,
   },
+  siteLogo: {
+    width: 28,
+    height: 28,
+  },
+
 });
 
 export default AccountListScreen;

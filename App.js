@@ -41,6 +41,9 @@ import SettingsScreen from './src/screens/SettingsScreen';
 import ChangePINScreen from './src/screens/ChangePINScreen';
 import BackupRestoreScreen from './src/screens/BackupRestoreScreen';
 
+// Import Toast And Alerts
+import { ToastProvider } from './src/context/ToastContext';
+import { AlertProvider } from './src/context/AlertContext';
 // All features implemented!
 
 const Stack = createNativeStackNavigator();
@@ -94,157 +97,161 @@ export default function App() {
   }
 
   return (
-    <NavigationContainer>
-      <Stack.Navigator
-        screenOptions={{
-          headerShown: false,
-          animation: 'slide_from_right',
-        }}
-        initialRouteName={isPinSetup ? 'Unlock' : 'SetupPin'}
-      >
-        {/* Auth Screens */}
-        <Stack.Screen name="SetupPin" component={SetupPinScreen} />
-        <Stack.Screen name="ConfirmPin" component={ConfirmPinScreen} />
-        <Stack.Screen name="Unlock" component={UnlockScreen} />
+    <ToastProvider>
+      <AlertProvider>
+        <NavigationContainer>
+          <Stack.Navigator
+            screenOptions={{
+              headerShown: false,
+              animation: 'slide_from_right',
+            }}
+            initialRouteName={isPinSetup ? 'Unlock' : 'SetupPin'}
+          >
+            {/* Auth Screens */}
+            <Stack.Screen name="SetupPin" component={SetupPinScreen} />
+            <Stack.Screen name="ConfirmPin" component={ConfirmPinScreen} />
+            <Stack.Screen name="Unlock" component={UnlockScreen} />
 
-        {/* Main Screens */}
-        <Stack.Screen 
-          name="Home" 
-          component={HomeScreen}
-          options={{
-            gestureEnabled: false, // Prevent back gesture
-          }}
-        />
+            {/* Main Screens */}
+            <Stack.Screen 
+              name="Home" 
+              component={HomeScreen}
+              options={{
+                gestureEnabled: false, // Prevent back gesture
+              }}
+            />
 
-        {/* Vault Feature Screens */}
-        <Stack.Screen 
-          name="AccountList" 
-          component={AccountListScreen}
-          options={{
-            headerShown: true,
-            title: 'Account Vault',
-            headerBackTitle: 'Back',
-          }}
-        />
-        <Stack.Screen 
-          name="AccountForm" 
-          component={AccountFormScreen}
-          options={{
-            headerShown: true,
-            title: 'Account Form',
-            headerBackTitle: 'Back',
-          }}
-        />
-        <Stack.Screen 
-          name="AccountDetail" 
-          component={AccountDetailScreen}
-          options={{
-            headerShown: true,
-            title: 'Detail Account',
-            headerBackTitle: 'Back',
-          }}
-        />
-        <Stack.Screen 
-          name="NoteList" 
-          component={NoteListScreen}
-          options={{
-            headerShown: true,
-            title: 'Note Vault',
-            headerBackTitle: 'Back',
-          }}
-        />
-        <Stack.Screen 
-          name="NoteForm" 
-          component={NoteFormScreen}
-          options={{
-            headerShown: true,
-            title: 'Note Form',
-            headerBackTitle: 'Back',
-          }}
-        />
-        <Stack.Screen 
-          name="ImageList" 
-          component={ImageListScreen}
-          options={{
-            headerShown: true,
-            title: 'Image Vault',
-            headerBackTitle: 'Back',
-          }}
-        />
-        <Stack.Screen 
-          name="ImageView" 
-          component={ImageViewScreen}
-          options={{
-            headerShown: false,
-            title: 'View Image',
-          }}
-        />
-        <Stack.Screen 
-          name="VideoList" 
-          component={VideoListScreen}
-          options={{
-            headerShown: true,
-            title: 'Video Vault',
-            headerBackTitle: 'Back',
-          }}
-        />
-        <Stack.Screen 
-          name="VideoPlayer" 
-          component={VideoPlayerScreen}
-          options={{
-            headerShown: false,
-            title: 'Video Player',
-          }}
-        />
-        <Stack.Screen 
-          name="DocumentList" 
-          component={DocumentListScreen}
-          options={{
-            headerShown: true,
-            title: 'Document Vault',
-            headerBackTitle: 'Back',
-          }}
-        />
-        <Stack.Screen 
-          name="DocumentView" 
-          component={DocumentViewScreen}
-          options={{
-            headerShown: true,
-            title: 'Document View',
-            headerBackTitle: 'Back',
-          }}
-        />
+            {/* Vault Feature Screens */}
+            <Stack.Screen 
+              name="AccountList" 
+              component={AccountListScreen}
+              options={{
+                headerShown: true,
+                title: 'Account Vault',
+                headerBackTitle: 'Back',
+              }}
+            />
+            <Stack.Screen 
+              name="AccountForm" 
+              component={AccountFormScreen}
+              options={{
+                headerShown: true,
+                title: 'Account Form',
+                headerBackTitle: 'Back',
+              }}
+            />
+            <Stack.Screen 
+              name="AccountDetail" 
+              component={AccountDetailScreen}
+              options={{
+                headerShown: true,
+                title: 'Detail Account',
+                headerBackTitle: 'Back',
+              }}
+            />
+            <Stack.Screen 
+              name="NoteList" 
+              component={NoteListScreen}
+              options={{
+                headerShown: true,
+                title: 'Note Vault',
+                headerBackTitle: 'Back',
+              }}
+            />
+            <Stack.Screen 
+              name="NoteForm" 
+              component={NoteFormScreen}
+              options={{
+                headerShown: true,
+                title: 'Note Form',
+                headerBackTitle: 'Back',
+              }}
+            />
+            <Stack.Screen 
+              name="ImageList" 
+              component={ImageListScreen}
+              options={{
+                headerShown: true,
+                title: 'Image Vault',
+                headerBackTitle: 'Back',
+              }}
+            />
+            <Stack.Screen 
+              name="ImageView" 
+              component={ImageViewScreen}
+              options={{
+                headerShown: false,
+                title: 'View Image',
+              }}
+            />
+            <Stack.Screen 
+              name="VideoList" 
+              component={VideoListScreen}
+              options={{
+                headerShown: true,
+                title: 'Video Vault',
+                headerBackTitle: 'Back',
+              }}
+            />
+            <Stack.Screen 
+              name="VideoPlayer" 
+              component={VideoPlayerScreen}
+              options={{
+                headerShown: false,
+                title: 'Video Player',
+              }}
+            />
+            <Stack.Screen 
+              name="DocumentList" 
+              component={DocumentListScreen}
+              options={{
+                headerShown: true,
+                title: 'Document Vault',
+                headerBackTitle: 'Back',
+              }}
+            />
+            <Stack.Screen 
+              name="DocumentView" 
+              component={DocumentViewScreen}
+              options={{
+                headerShown: true,
+                title: 'Document View',
+                headerBackTitle: 'Back',
+              }}
+            />
 
-        {/* Settings Screens */}
-        <Stack.Screen 
-          name="Settings" 
-          component={SettingsScreen}
-          options={{
-            headerShown: true,
-            title: 'Pengaturan',
-            headerBackTitle: 'Back',
-          }}
-        />
-        <Stack.Screen 
-          name="ChangePIN" 
-          component={ChangePINScreen}
-          options={{
-            headerShown: true,
-            title: 'Ganti PIN Master',
-            headerBackTitle: 'Back',
-          }}
-        />
-        <Stack.Screen 
-          name="BackupRestore" 
-          component={BackupRestoreScreen}
-          options={{
-            headerShown: true,
-            title: 'Backup & Restore',
-            headerBackTitle: 'Back',
-          }}
-        />
-      </Stack.Navigator>
-    </NavigationContainer>
+            {/* Settings Screens */}
+            <Stack.Screen 
+              name="Settings" 
+              component={SettingsScreen}
+              options={{
+                headerShown: true,
+                title: 'Pengaturan',
+                headerBackTitle: 'Back',
+              }}
+            />
+            <Stack.Screen 
+              name="ChangePIN" 
+              component={ChangePINScreen}
+              options={{
+                headerShown: true,
+                title: 'Ganti PIN Master',
+                headerBackTitle: 'Back',
+              }}
+            />
+            <Stack.Screen 
+              name="BackupRestore" 
+              component={BackupRestoreScreen}
+              options={{
+                headerShown: true,
+                title: 'Backup & Restore',
+                headerBackTitle: 'Back',
+              }}
+            />
+          </Stack.Navigator>
+        </NavigationContainer>
+       </AlertProvider>
+    </ToastProvider>
   );
 }
 
