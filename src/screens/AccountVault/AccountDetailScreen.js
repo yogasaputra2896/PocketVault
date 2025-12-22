@@ -5,21 +5,24 @@ import {
   StyleSheet,
   Pressable,
   ScrollView,
-  Alert,
   Clipboard,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import FaviconImage from '../../components/FaviconImage';
 import DatabaseService from '../../services/database';
+import { useAlert } from '../../context/AlertContext';
+import { useToast } from '../../context/ToastContext';
 
 const AccountDetailScreen = ({ route, navigation }) => {
   const { account } = route.params;
   const [showPassword, setShowPassword] = useState(false);
+  const { showAlert } = useAlert();
+  const { showSuccess, showError } = useToast();
 
   const copyToClipboard = (text, label) => {
     Clipboard.setString(text);
-    Alert.alert('Copied!', `${label} berhasil di-copy`);
+    showSuccess(`${label} berhasil di-copy`);
   };
 
   const handleEdit = () => {
@@ -27,27 +30,25 @@ const AccountDetailScreen = ({ route, navigation }) => {
   };
 
   const handleDelete = () => {
-    Alert.alert(
-      'Hapus Akun',
-      `Anda yakin ingin menghapus akun ${account.site_name}?`,
-      [
-        { text: 'Batal', style: 'cancel' },
-        {
-          text: 'Hapus',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await DatabaseService.deleteAccount(account.id);
-              Alert.alert('Sukses', 'Akun berhasil dihapus');
-              navigation.goBack(); // Kembali ke list akun
-            } catch (error) {
-              console.error('Error deleting account:', error);
-              Alert.alert('Error', 'Gagal menghapus akun');
-            }
-          },
-        },
-      ]
-    );
+    showAlert({
+              title: 'Hapus Akun',
+              message: `Anda yakin ingin menghapus akun ${account.site_name}?`,
+              type: 'danger',
+              confirmText: 'Hapus',
+              cancelText: 'Batal',
+              showCancel: true,
+              onConfirm: async () => {
+                try {
+                  await DatabaseService.deleteAccount(account.id);
+                  loadAccounts();
+                  showSuccess('Akun berhasil dihapus');
+                } catch (error) {
+                  console.error('Error deleting account:', error);
+                  showError('Gagal menghapus akun');
+                }
+              },
+        });
+    
   };
 
 

@@ -21,6 +21,7 @@
     "expo-file-system": "^19.0.21",
     "expo-image-picker": "^17.0.10",
     "expo-media-library": "^18.2.1",
+    "expo-notifications": "~0.32.15",
     "expo-random": "^14.0.1",
     "expo-secure-store": "^15.0.8",
     "expo-sharing": "^14.0.8",

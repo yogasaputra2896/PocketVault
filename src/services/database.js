@@ -270,6 +270,20 @@ class DatabaseService {
     }
   }
 
+  async getImageById(id) {
+    try {
+      const image = await this.db.getFirstAsync(
+        'SELECT * FROM images WHERE id = ?',
+        [id]
+      );
+      return image;
+    } catch (error) {
+      console.error('Error getting image by id:', error);
+      throw error;
+    }
+  }
+
+
   async updateImageLockStatus(id, isLocked, unlockUntil = null) {
     try {
       await this.db.runAsync(
@@ -281,6 +295,31 @@ class DatabaseService {
       throw error;
     }
   }
+
+  // ===== IMAGE RENAME =====
+  async renameImage(id, newName) {
+    try {
+      await this.db.runAsync(
+        'UPDATE images SET file_name = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+        [newName, id]
+      );
+    } catch (error) {
+      console.error('Error renaming image:', error);
+      throw error;
+    }
+  }
+
+  // ===== VIDEO RENAME =====
+  async renameVideo(id, newName) {
+    const query = `
+      UPDATE videos
+      SET file_name = ?, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `;
+    await this.db.runAsync(query, [newName, id]);
+  }
+
+
 
   async deleteImage(id) {
     try {
@@ -399,6 +438,21 @@ class DatabaseService {
       throw error;
     }
   }
+
+ async resetBackupData() {
+  try {
+    await this.db.execAsync(`
+      DELETE FROM accounts;
+      DELETE FROM notes;
+    `);
+    console.log('Backup data reset (media untouched)');
+  } catch (error) {
+    console.error('Error resetting backup data:', error);
+    throw error;
+  }
+}
+
+
 }
 
 export default new DatabaseService();

@@ -4,7 +4,6 @@ import {
   Text,
   StyleSheet,
   Pressable,
-  Alert,
   ActivityIndicator,
   StatusBar,
   Dimensions,
@@ -16,6 +15,8 @@ import * as MediaLibrary from 'expo-media-library';
 import * as Sharing from 'expo-sharing';
 import DatabaseService from '../../services/database';
 import FileManagerService from '../../services/fileManager';
+import { useAlert } from '../../context/AlertContext';
+import { useToast } from '../../context/ToastContext';
 
 const { width, height } = Dimensions.get('window');
 
@@ -28,6 +29,8 @@ export default function VideoPlayerScreen({ route, navigation }) {
   const [showControls, setShowControls] = useState(true);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLocked, setIsLocked] = useState(video.is_locked);
+  const { showAlert } = useAlert();
+  const { showSuccess, showError } = useToast();
 
   // ===============================
   // INIT VIDEO
@@ -53,9 +56,13 @@ export default function VideoPlayerScreen({ route, navigation }) {
       setLoading(false);
     } catch (e) {
       console.error(e);
-      Alert.alert('Error', 'Gagal memuat video', [
-        { text: 'OK', onPress: () => navigation.goBack() },
-      ]);
+      showAlert({
+        title: 'Error',
+        message: 'Gagal memuat video',
+        type: 'danger',
+        confirmText: 'Kembali',
+        onConfirm: () => navigation.goBack(),
+      });
     }
   };
 
@@ -118,38 +125,31 @@ export default function VideoPlayerScreen({ route, navigation }) {
   // ===============================
   const toggleLock = async () => {
     const newLockStatus = !isLocked;
-    Alert.alert(
-      newLockStatus ? 'Kunci Video' : 'Buka Kunci Video',
-      `Apakah anda yakin ingin ${newLockStatus ? 'mengunci' : 'membuka kunci'} video ini?`,
-      [
-        { text: 'Batal', style: 'cancel' },
-        {
-          text: 'Ya',
-          onPress: async () => {
-            try {
-              await DatabaseService.updateVideoLockStatus(video.id, newLockStatus);
-              setIsLocked(newLockStatus);
+    showAlert({
+      title: newLockStatus ? 'Kunci Video' : 'Buka Kunci Video',
+      message: `Apakah Anda yakin ingin ${
+        newLockStatus ? 'mengunci' : 'membuka kunci'
+      } video ini?`,
+      type: newLockStatus ? 'danger' : 'info',
+      showCancel: true,
+      confirmText: newLockStatus ? 'Kunci' : 'Buka',
+      cancelText: 'Batal',
+      onConfirm: async () => {
+        try {
+          await DatabaseService.updateVideoLockStatus(video.id, newLockStatus);
+          setIsLocked(newLockStatus);
 
-              Alert.alert(
-                'Sukses',
-                `Video berhasil ${newLockStatus ? 'dikunci' : 'dibuka'}`,
-                [
-                  {
-                    text: 'OK',
-                    onPress: () => {
-                      if (newLockStatus) navigation.goBack(); // Auto kembali ke VideoListScreen
-                    },
-                  },
-                ]
-              );
-            } catch (e) {
-              console.error(e);
-              Alert.alert('Error', 'Gagal mengubah status kunci video');
-            }
-          },
-        },
-      ]
-    );
+          showSuccess(
+            `Video berhasil ${newLockStatus ? 'dikunci' : 'dibuka'}`
+          );
+
+          if (newLockStatus) navigation.goBack();
+        } catch {
+          showError('Gagal mengubah status kunci video');
+        }
+      },
+    });
+
   };
 
   // ===============================
@@ -166,37 +166,42 @@ export default function VideoPlayerScreen({ route, navigation }) {
       });
     } catch (error) {
       console.error('Error sharing video:', error);
-      Alert.alert('Error', error.message || 'Gagal membagikan video');
+      showError('Gagal membagikan video');
     }
   };
 
   const handleExport = async () => {
     try {
       if (!videoUri) return;
-      Alert.alert('Export Video', 'Video akan di-export ke galeri perangkat. Lanjutkan?', [
-        { text: 'Batal', style: 'cancel' },
-        {
-          text: 'Export',
-          onPress: async () => {
-            try {
-              const { status } = await MediaLibrary.requestPermissionsAsync();
-              if (status !== 'granted') {
-                Alert.alert('Error', 'Permission denied');
-                return;
-              }
-              await MediaLibrary.saveToLibraryAsync(videoUri);
-              Alert.alert(
-                'Sukses',
-                'Video berhasil diexport ke galeri.\nSilakan hapus file asli secara manual jika diperlukan.',
-                [{ text: 'Mengerti' }]
-              );
-            } catch (error) {
-              console.error('Error exporting video:', error);
-              Alert.alert('Error', 'Gagal export video');
+      showAlert({
+        title: 'Export Video',
+        message: 'Video akan disimpan ke galeri perangkat.',
+        type: 'info',
+        showCancel: true,
+        confirmText: 'Export',
+        cancelText: 'Batal',
+        onConfirm: async () => {
+          try {
+            const { status } = await MediaLibrary.requestPermissionsAsync();
+            if (status !== 'granted') {
+              showError('Izin galeri ditolak');
+              return;
             }
-          },
+
+            await MediaLibrary.saveToLibraryAsync(videoUri);
+
+            showAlert({
+              title: 'Berhasil',
+              message:
+                'Video berhasil diexport ke galeri.\n\nSilakan hapus file asli secara manual jika diperlukan.',
+              type: 'success',
+            });
+          } catch {
+            showError('Gagal export video');
+          }
         },
-      ]);
+      });
+
     } catch (error) {
       console.error('Error in handleExport:', error);
     }

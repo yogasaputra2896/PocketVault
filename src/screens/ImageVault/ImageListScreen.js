@@ -1,19 +1,26 @@
 import React, { useState, useCallback } from 'react';
+import { Platform, Linking } from 'react-native';
 import {
   View,
   Text,
   StyleSheet,
   FlatList,
   Pressable,
-  Alert,
   ActivityIndicator,
   Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
+import { useEffect } from 'react';
 import DatabaseService from '../../services/database';
 import FileManagerService from '../../services/fileManager';
+import { useAlert } from '../../context/AlertContext';
+import { useToast } from '../../context/ToastContext';
+import { TextInput } from 'react-native';
+
+
+
 
 const ImageListScreen = ({ navigation }) => {
   const [images, setImages] = useState([]);
@@ -21,6 +28,11 @@ const ImageListScreen = ({ navigation }) => {
   const [uploading, setUploading] = useState(false);
   const [selectedImage, setSelectedImage] = useState(null);
   const [showUnlockModal, setShowUnlockModal] = useState(false);
+  const { showAlert, showOptionAlert } = useAlert();
+  const { showSuccess, showError } = useToast();
+  const [now, setNow] = useState(Date.now());
+  const [showRenameModal, setShowRenameModal] = useState(false);
+  const [renameValue, setRenameValue] = useState('');
 
   useFocusEffect(
     useCallback(() => {
@@ -30,10 +42,33 @@ const ImageListScreen = ({ navigation }) => {
     }, [])
   );
 
+  useEffect(() => {
+    const interval = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    images.forEach((img) => {
+      if (!img.is_locked && img.unlock_until) {
+        if (Date.now() > new Date(img.unlock_until).getTime()) {
+          checkUnlockedImages();
+        }
+      }
+    });
+  }, [now, images]);
+
+  
+
+
   const requestPermissions = async () => {
     const permissions = await FileManagerService.requestPermissions();
     if (!permissions.media) {
-      Alert.alert('Permission Required', 'Aplikasi membutuhkan akses galeri');
+      showAlert({
+        title: 'Izin Diperlukan',
+        message: 'Aplikasi membutuhkan akses galeri untuk menyimpan gambar.',
+        type: 'danger',
+      });
+
     }
   };
 
@@ -45,7 +80,7 @@ const ImageListScreen = ({ navigation }) => {
       setLoading(false);
     } catch (error) {
       setLoading(false);
-      Alert.alert('Error', 'Gagal memuat gambar');
+      showError('Gagal memuat gambar');
     }
   };
 
@@ -69,6 +104,19 @@ const ImageListScreen = ({ navigation }) => {
     } catch (error) {}
   };
 
+  const openGallery = async () => {
+    try {
+      if (Platform.OS === 'android') {
+        await Linking.openURL('content://media/internal/images/media');
+      } else {
+        await Linking.openURL('photos-redirect://');
+      }
+    } catch (err) {
+      showError('Gagal membuka galeri');
+    }
+  };
+
+
   const handlePickImages = async () => {
     try {
       setUploading(true);
@@ -84,16 +132,30 @@ const ImageListScreen = ({ navigation }) => {
 
         loadImages();
 
-        Alert.alert(
-          'Gambar Diamankan',
-          'Gambar berhasil disimpan di PocketVault.\n\nPocketVault tidak memiliki akses langsung ke file asli di galeri.\nSilakan hapus file asli secara manual melalui Galeri Anda.',
-          [{ text: 'Mengerti' }]
-        );
+        showAlert({
+          title: 'Gambar Berhasil Diamankan',
+          message:
+            'Demi keamanan maksimal, hapus file asli dari Galeri.\n\nPocketVault tidak memiliki akses ke file galeri.',
+          type: 'success',
+          showCancel: true,
+          confirmText: 'Buka Galeri',
+          cancelText: 'Sudah Dihapus',
+          onConfirm: openGallery,
+          onCancel: () => {
+            showAlert({
+              title: 'Keamanan Terjaga',
+              message: 'Gambar kini hanya tersimpan aman di PocketVault.',
+              type: 'success',
+            });
+          },
+        });
+
+
       }
       setUploading(false);
     } catch (error) {
       setUploading(false);
-      Alert.alert('Error', 'Gagal menambahkan gambar');
+      showError('Gagal menambahkan gambar');
     }
   };
 
@@ -116,6 +178,18 @@ const ImageListScreen = ({ navigation }) => {
       navigation.navigate('ImageView', { image });
     }
   };
+
+  const getRemainingTime = (unlockUntil) => {
+    const diff = new Date(unlockUntil).getTime() - now;
+
+    if (diff <= 0) return '00:00';
+
+    const minutes = Math.floor(diff / 60000);
+    const seconds = Math.floor((diff % 60000) / 1000);
+
+    return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  };
+
 
   const handleUnlockPermanent = async () => {
     try {
@@ -140,7 +214,7 @@ const ImageListScreen = ({ navigation }) => {
       });
     } catch (error) {
       setUploading(false);
-      Alert.alert('Error', 'Gagal membuka gambar');
+      showError('Gagal membuka gambar');
     }
   };
 
@@ -163,44 +237,63 @@ const ImageListScreen = ({ navigation }) => {
       setUploading(false);
       loadImages();
 
-      Alert.alert(
-        'Gambar Terbuka',
-        `Gambar akan terkunci kembali dalam ${minutes} menit`,
-        [
-          {
-            text: 'OK',
-            onPress: () =>
-              navigation.navigate('ImageView', {
-                image: {
-                  ...selectedImage,
-                  is_locked: false,
-                  decryptedPath: result.tempPath,
-                  unlock_until: result.unlockUntil.toISOString(),
-                },
-              }),
-          },
-        ]
-      );
+      // ✅ Cek ulang status sebelum alert
+      const updatedImage = await DatabaseService.getImageById(selectedImage.id);
+
+      if (updatedImage.is_locked) {
+        return; // ⛔ STOP — jangan tampilkan alert apa pun
+      }
+
+      showAlert({
+        title: 'Gambar Terbuka',
+        message: `Gambar akan terkunci kembali dalam ${minutes} menit`,
+        type: 'info',
+        confirmText: 'OK',
+        onConfirm: () =>
+          navigation.navigate('ImageView', {
+            image: {
+              ...updatedImage,
+              is_locked: false,
+              decryptedPath: result.tempPath,
+              unlock_until: result.unlockUntil.toISOString(),
+            },
+          }),
+      });
+
+
     } catch (error) {
       setUploading(false);
-      Alert.alert('Error', 'Gagal membuka gambar');
+      showError('Gagal membuka gambar');
     }
   };
 
+
   const handleDeleteImage = (image) => {
-    Alert.alert('Hapus Gambar', 'Yakin ingin menghapus gambar ini?', [
-      { text: 'Batal', style: 'cancel' },
-      {
-        text: 'Hapus',
-        style: 'destructive',
-        onPress: async () => {
+    showAlert({
+      title: 'Hapus Gambar',
+      message: 'Yakin ingin menghapus gambar ini?',
+      type: 'danger',
+      showCancel: true,
+      confirmText: 'Hapus',
+      cancelText: 'Batal',
+      onConfirm: async () => {
+        try {
           await FileManagerService.deleteFile(image.encrypted_path);
           await DatabaseService.deleteImage(image.id);
           loadImages();
-        },
+          showSuccess('Gambar berhasil dihapus');
+        } catch {
+          showAlert({
+            title: 'Error',
+            message: 'Gagal menghapus gambar',
+            type: 'danger',
+          });
+        }
       },
-    ]);
+    });
+
   };
+
 
   const renderImageItem = ({ item }) => {
     const isUnlocked = !item.is_locked;
@@ -212,7 +305,21 @@ const ImageListScreen = ({ navigation }) => {
           pressed && styles.cardPressed,
         ]}
         onPress={() => handleImagePress(item)}
-        onLongPress={() => handleDeleteImage(item)}
+        onLongPress={() => {
+          setSelectedImage(item);
+
+          showOptionAlert({
+            title: 'Opsi Gambar',
+            message: item.file_name,
+            onRename: () => {
+              setRenameValue(item.file_name);
+              setShowRenameModal(true);
+            },
+            onDelete: () => handleDeleteImage(item),
+          });
+        }}
+
+
       >
         <View style={styles.cardContent}>
           <View
@@ -233,12 +340,16 @@ const ImageListScreen = ({ navigation }) => {
               {item.file_name}
             </Text>
 
-            {!item.is_locked && item.unlock_until && (
-              <View style={styles.timer}>
-                <Ionicons name="time" size={14} color="#FF9500" />
-                <Text style={styles.timerText}>Unlocked sementara</Text>
-              </View>
-            )}
+            {!item.is_locked &&
+              item.unlock_until &&
+              new Date(item.unlock_until).getTime() > now && (
+                <View style={styles.timer}>
+                  <Ionicons name="time" size={14} color="#FF9500" />
+                  <Text style={styles.timerText}>
+                    {getRemainingTime(item.unlock_until)}
+                  </Text>
+                </View>
+              )}
           </View>
 
           <Ionicons
@@ -281,6 +392,62 @@ const ImageListScreen = ({ navigation }) => {
 
           <Pressable onPress={() => setShowUnlockModal(false)}>
             <Text style={styles.cancel}>Batal</Text>
+          </Pressable>
+        </View>
+      </Pressable>
+    </Modal>
+  );
+
+  const renderRenameModal = () => (
+    <Modal visible={showRenameModal} transparent animationType="fade">
+      <Pressable
+        style={styles.modalOverlay}
+        onPress={() => setShowRenameModal(false)}
+      >
+        <View style={styles.modalContent}>
+          <Text style={styles.modalTitle}>Rename Gambar</Text>
+
+          <TextInput
+            value={renameValue}
+            onChangeText={setRenameValue}
+            placeholder="Nama gambar"
+            autoFocus
+            style={{
+              borderWidth: 1,
+              borderColor: '#ddd',
+              borderRadius: 8,
+              padding: 12,
+              marginBottom: 16,
+            }}
+          />
+
+          <Pressable
+            style={{
+              backgroundColor: '#FF9500',
+              padding: 14,
+              borderRadius: 10,
+              marginBottom: 10,
+            }}
+            onPress={async () => {
+              if (!renameValue.trim()) return;
+
+              await DatabaseService.renameImage(
+                selectedImage.id,
+                renameValue.trim()
+              );
+
+              setShowRenameModal(false);
+              loadImages();
+              showSuccess('Nama gambar diperbarui');
+            }}
+          >
+            <Text style={{ color: '#fff', fontWeight: '600', textAlign: 'center' }}>
+              Simpan
+            </Text>
+          </Pressable>
+
+          <Pressable onPress={() => setShowRenameModal(false)}>
+            <Text style={{ textAlign: 'center', color: '#FF3B30' }}>Batal</Text>
           </Pressable>
         </View>
       </Pressable>
@@ -339,6 +506,7 @@ const ImageListScreen = ({ navigation }) => {
       </Pressable>
 
       {renderUnlockModal()}
+      {renderRenameModal()}
     </SafeAreaView>
   );
 };

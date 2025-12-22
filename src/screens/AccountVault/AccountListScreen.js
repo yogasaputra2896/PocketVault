@@ -6,7 +6,6 @@ import {
   FlatList,
   Pressable,
   TextInput,
-  Alert,
   ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,12 +15,17 @@ import DatabaseService from '../../services/database';
 import EncryptionService from '../../services/encryption';
 import { Image } from 'react-native';
 import FaviconImage from '../../components/FaviconImage';
+import { useAlert } from '../../context/AlertContext';
+import { useToast } from '../../context/ToastContext';
 
 const AccountListScreen = ({ navigation }) => {
   const [accounts, setAccounts] = useState([]);
   const [filteredAccounts, setFilteredAccounts] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
+
+  const { showAlert } = useAlert();
+  const { showSuccess, showError } = useToast();
 
   useFocusEffect(
     useCallback(() => {
@@ -51,7 +55,7 @@ const AccountListScreen = ({ navigation }) => {
     } catch (error) {
       console.error('Error loading accounts:', error);
       setLoading(false);
-      Alert.alert('Error', 'Gagal memuat data akun');
+      showError('Gagal memuat data akun');
     }
   };
 
@@ -71,27 +75,24 @@ const AccountListScreen = ({ navigation }) => {
   };
 
   const handleDeleteAccount = (account) => {
-    Alert.alert(
-      'Hapus Akun',
-      `Anda yakin ingin menghapus akun ${account.site_name}?`,
-      [
-        { text: 'Batal', style: 'cancel' },
-        {
-          text: 'Hapus',
-          style: 'destructive',
-          onPress: async () => {
+    showAlert({
+          title: 'Hapus Akun',
+          message: `Anda yakin ingin menghapus akun ${account.site_name}?`,
+          type: 'danger',
+          confirmText: 'Hapus',
+          cancelText: 'Batal',
+          showCancel: true,
+          onConfirm: async () => {
             try {
               await DatabaseService.deleteAccount(account.id);
               loadAccounts();
-              Alert.alert('Sukses', 'Akun berhasil dihapus');
+              showSuccess('Akun berhasil dihapus');
             } catch (error) {
               console.error('Error deleting account:', error);
-              Alert.alert('Error', 'Gagal menghapus akun');
+              showError('Gagal menghapus akun');
             }
           },
-        },
-      ]
-    );
+    });
   };
 
   const handleAddAccount = () => {

@@ -6,7 +6,6 @@ import {
   TextInput,
   Pressable,
   ScrollView,
-  Alert,
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
@@ -16,6 +15,8 @@ import { Ionicons } from '@expo/vector-icons';
 import DatabaseService from '../../services/database';
 import EncryptionService from '../../services/encryption';
 import { getFaviconUrl } from '../../services/favicon';
+import { useToast } from '../../context/ToastContext';
+import { useAlert } from '../../context/AlertContext';
 
 
 const AccountFormScreen = ({ route, navigation }) => {
@@ -33,6 +34,9 @@ const AccountFormScreen = ({ route, navigation }) => {
     label: 'Kosong',
     color: '#ccc',
   });
+
+   const { showSuccess, showError } = useToast();
+   const { showAlert } = useAlert();
 
 
   useEffect(() => {
@@ -52,15 +56,15 @@ const AccountFormScreen = ({ route, navigation }) => {
 
   const validateForm = () => {
     if (!siteName.trim()) {
-      Alert.alert('Error', 'Nama site/app harus diisi');
+      showError('Nama site/app harus diisi');
       return false;
     }
     if (!username.trim()) {
-      Alert.alert('Error', 'Username harus diisi');
+      showError('Username harus diisi');
       return false;
     }
     if (!password.trim()) {
-      Alert.alert('Error', 'Password harus diisi');
+      showError('Password harus diisi');
       return false;
     }
     return true;
@@ -91,21 +95,18 @@ const AccountFormScreen = ({ route, navigation }) => {
 
       if (isEditMode) {
         await DatabaseService.updateAccount(account.id, accountData);
-        Alert.alert('Sukses', 'Akun berhasil diupdate', [
-          { text: 'OK', onPress: () => navigation.goBack() }
-        ]);
+        showSuccess('Akun berhasil diupdate');
       } else {
         await DatabaseService.createAccount(accountData);
-        Alert.alert('Sukses', 'Akun berhasil ditambahkan', [
-          { text: 'OK', onPress: () => navigation.goBack() }
-        ]);
+        showSuccess('Akun berhasil ditambahkan');
       }
+      navigation.goBack();
       console.log('Favicon URL:', await getFaviconUrl(siteName));
       setLoading(false);
     } catch (error) {
       console.error('Error saving account:', error);
       setLoading(false);
-      Alert.alert('Error', 'Gagal menyimpan akun');
+      showError('Gagal menyimpan akun');
     }
   };
 
@@ -120,7 +121,8 @@ const AccountFormScreen = ({ route, navigation }) => {
     }
 
     setPassword(newPassword);
-    Alert.alert('Password Generated', 'Password kuat telah dibuat!');
+    showSuccess('Password kuat telah dibuat!');
+
   };
 
 

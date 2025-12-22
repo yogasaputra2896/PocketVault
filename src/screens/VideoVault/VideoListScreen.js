@@ -1,20 +1,22 @@
 import React, { useState, useCallback } from 'react';
+import { Platform, Linking } from 'react-native';
 import {
   View,
   Text,
   StyleSheet,
   FlatList,
   Pressable,
-  Alert,
   ActivityIndicator,
   Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
-
+import { useAlert } from '../../context/AlertContext';
+import { useToast } from '../../context/ToastContext';
 import DatabaseService from '../../services/database';
 import FileManagerService from '../../services/fileManager';
+import { TextInput } from 'react-native';
 
 const VideoListScreen = ({ navigation }) => {
   const [videos, setVideos] = useState([]);
@@ -22,6 +24,11 @@ const VideoListScreen = ({ navigation }) => {
   const [processing, setProcessing] = useState(false);
   const [selectedVideo, setSelectedVideo] = useState(null);
   const [showUnlockModal, setShowUnlockModal] = useState(false);
+  const { showAlert, showOptionAlert } = useAlert();
+  const { showSuccess, showError } = useToast();
+  const [showRenameModal, setShowRenameModal] = useState(false);
+  const [renameValue, setRenameValue] = useState('');
+
 
   // ======================================================
   // LOAD + NORMALIZE VIDEO (AUTO RELOCK)
@@ -32,7 +39,7 @@ const VideoListScreen = ({ navigation }) => {
       const data = await DatabaseService.getVideos();
       setVideos(data);
     } catch (e) {
-      Alert.alert('Error', 'Gagal memuat video');
+      showError('Gagal memuat video');
     } finally {
       setLoading(false);
     }
@@ -85,9 +92,21 @@ const VideoListScreen = ({ navigation }) => {
         },
       });
     } catch {
-      Alert.alert('Error', 'Gagal membuka video');
+      showError('Gagal membuka video');
     } finally {
       setProcessing(false);
+    }
+  };
+
+  const openGallery = async () => {
+    try {
+      if (Platform.OS === 'android') {
+        await Linking.openURL('content://media/internal/video/media');
+      } else {
+        await Linking.openURL('photos-redirect://');
+      }
+    } catch (error) {
+      showError('Tidak Bisa Membuka Galeri');
     }
   };
 
@@ -95,19 +114,26 @@ const VideoListScreen = ({ navigation }) => {
   // DELETE VIDEO
   // ======================================================
   const deleteVideo = (video) => {
-    Alert.alert('Hapus Video', 'Yakin ingin menghapus video ini?', [
-      { text: 'Batal', style: 'cancel' },
-      {
-        text: 'Hapus',
-        style: 'destructive',
-        onPress: async () => {
+    showAlert({
+      title: 'Hapus Video',
+      message: 'Yakin ingin menghapus video ini?',
+      type: 'danger',
+      showCancel: true,
+      confirmText: 'Hapus',
+      cancelText: 'Batal',
+      onConfirm: async () => {
+        try {
           await FileManagerService.deleteFile(video.encrypted_path);
           await DatabaseService.deleteVideo(video.id);
-          loadVideos();
-        },
+          await loadVideos();
+          showSuccess('Video berhasil dihapus');
+        } catch {
+          showError('Gagal menghapus video');
+        }
       },
-    ]);
+    });
   };
+
 
   // ======================================================
 // ADD VIDEO (FAB)
@@ -136,14 +162,31 @@ const addVideo = async () => {
     // ===============================
     // ALERT NOTIF VIDEO DIAMANKAN
     // ===============================
-    Alert.alert(
-      'Video Diamankan',
-      'Video berhasil disimpan di PocketVault.\n\nPocketVault tidak memiliki akses langsung ke file asli di galeri.\nSilakan hapus file asli secara manual melalui Galeri Anda.',
-      [{ text: 'Mengerti' }]
-    );
+    showAlert({
+      title: 'Video Berhasil Diamankan',
+      message:
+        'Demi keamanan maksimal, hapus file asli dari Galeri.\n\nPocketVault tidak memiliki akses ke file galeri.',
+      type: 'success',
+      showCancel: true,
+      confirmText: 'Buka Galeri',
+      cancelText: 'Sudah Dihapus',
+
+      onConfirm: async () => {
+        await openGallery();
+      },
+
+      onCancel: () => {
+        showAlert({
+          title: 'Keamanan Terjaga',
+          message: 'Video kini hanya tersimpan aman di PocketVault.',
+          type: 'success',
+        });
+      },
+    });
+
   } catch (error) {
     console.error(error);
-    Alert.alert('Error', 'Gagal menambahkan video');
+      showError('Gagal menambahkan video');
   } finally {
     setProcessing(false);
   }
@@ -160,7 +203,22 @@ const addVideo = async () => {
       <Pressable
         style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
         onPress={() => handleVideoPress(item)}
-        onLongPress={() => deleteVideo(item)}
+        onLongPress={() => {
+          setSelectedVideo(item);
+
+          showOptionAlert({
+            title: 'Opsi Video',
+            message: item.file_name,
+            onRename: () => {
+              setSelectedVideo(item);
+              setRenameValue(item.file_name);
+              setShowRenameModal(true);
+            },
+            onDelete: () => deleteVideo(item),
+          });
+
+        }}
+
       >
         <View style={styles.cardContent}>
           <View
@@ -220,16 +278,73 @@ const addVideo = async () => {
     </Modal>
   );
 
+    // MODAL RENAME
+    const renderRenameModal = () => (
+    <Modal visible={showRenameModal} transparent animationType="fade">
+      <Pressable
+        style={styles.modalOverlay}
+        onPress={() => setShowRenameModal(false)}
+      >
+        <View style={styles.modalContent}>
+          <Text style={styles.modalTitle}>Rename Video</Text>
+
+          <TextInput
+            value={renameValue}
+            onChangeText={setRenameValue}
+            placeholder="Nama video"
+            autoFocus
+            style={styles.renameInput}
+          />
+
+          <Pressable
+            style={styles.renameButton}
+            onPress={async () => {
+              if (!renameValue.trim()) return;
+
+              try {
+                await DatabaseService.renameVideo(
+                  selectedVideo.id,
+                  renameValue.trim()
+                );
+
+                setShowRenameModal(false);
+                await loadVideos();
+                showSuccess('Nama video diperbarui');
+              } catch {
+                showAlert({
+                  title: 'Error',
+                  message: 'Gagal mengganti nama video',
+                  type: 'danger',
+                });
+              }
+            }}
+          >
+            <Text style={styles.renameButtonText}>Simpan</Text>
+          </Pressable>
+
+          <Pressable onPress={() => setShowRenameModal(false)}>
+            <Text style={styles.cancel}>Batal</Text>
+          </Pressable>
+        </View>
+      </Pressable>
+    </Modal>
+  );
+
+
   // ======================================================
   // UI
   // ======================================================
   if (loading || processing) {
-    return (
-      <View style={styles.loading}>
-        <ActivityIndicator size="large" color="#FF3B30" />
-      </View>
-    );
-  }
+  return (
+    <View style={styles.loading}>
+      <ActivityIndicator size="large" color="#FF3B30" />
+      <Text style={{ marginTop: 12, color: '#666', fontWeight: '500' }}>
+        {loading ? 'Memuat video...' : 'Memproses...'}
+      </Text>
+    </View>
+  );
+}
+
 
   return (
     <SafeAreaView style={styles.container}>
@@ -267,6 +382,7 @@ const addVideo = async () => {
       />
     )}
       {renderUnlockModal()}
+      {renderRenameModal()}
 
       {/* FAB */}
       <Pressable style={styles.fab} onPress={addVideo}>
@@ -416,5 +532,27 @@ const styles = StyleSheet.create({
     color: '#999',
     textAlign: 'center',
   },
+  renameInput: {
+  borderWidth: 1,
+  borderColor: '#ddd',
+  borderRadius: 8,
+  padding: 12,
+  marginBottom: 16,
+  width: '100%',
+},
+
+renameButton: {
+  backgroundColor: '#FF3B30',
+  padding: 14,
+  borderRadius: 10,
+  marginBottom: 10,
+},
+
+renameButtonText: {
+  color: '#fff',
+  fontWeight: '600',
+  textAlign: 'center',
+},
+
 
 });

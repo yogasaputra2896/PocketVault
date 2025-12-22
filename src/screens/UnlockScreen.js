@@ -3,10 +3,14 @@ import { View, Text, StyleSheet, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import PinInput from '../components/PinInput';
 import PinManagerService from '../services/pinManager';
+import { useAlert } from '../context/AlertContext';
+import { useToast } from '../context/ToastContext';
 
 const UnlockScreen = ({ navigation }) => {
   const [error, setError] = useState(false);
   const [attempts, setAttempts] = useState(0);
+  const { showAlert } = useAlert();
+  const { showSuccess, showError } = useToast();
   const MAX_ATTEMPTS = 5;
 
   const handlePinComplete = async (enteredPin) => {
@@ -30,31 +34,30 @@ const UnlockScreen = ({ navigation }) => {
         setError(true);
 
         if (newAttempts >= MAX_ATTEMPTS) {
-          Alert.alert(
-            'Terlalu Banyak Percobaan',
-            'Anda telah mencoba terlalu banyak. Aplikasi akan ditutup.',
-            [
-              {
-                text: 'OK',
-                onPress: () => {
-                  // Dalam produksi, Anda bisa menambahkan delay atau fitur keamanan lain
-                  setAttempts(0);
-                }
-              }
-            ]
-          );
+          showAlert({
+            title: 'Terlalu Banyak Percobaan',
+            message: 'Anda telah mencoba terlalu banyak. Aplikasi akan ditutup.',
+            type: 'danger',
+            confirmText: 'OK',
+            onConfirm: () => {
+              // Dalam produksi bisa ditambah delay / security lock
+              setAttempts(0);
+            },
+          });
         } else {
-          Alert.alert(
-            'PIN Salah',
-            `PIN yang Anda masukkan salah. Sisa percobaan: ${MAX_ATTEMPTS - newAttempts}`,
-            [{ text: 'OK' }]
-          );
+          showAlert({
+            title: 'PIN Salah',
+            message: `PIN yang Anda masukkan salah.\nSisa percobaan: ${MAX_ATTEMPTS - newAttempts}`,
+            type: 'danger',
+            confirmText: 'OK',
+          });
+
         }
       }
     } catch (err) {
       console.error('Error verifying PIN:', err);
       setError(true);
-      Alert.alert('Error', 'Terjadi kesalahan saat verifikasi PIN');
+      showError('Terjadi kesalahan saat verifikasi PIN')
     }
   };
 

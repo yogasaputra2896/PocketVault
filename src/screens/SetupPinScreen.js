@@ -3,17 +3,21 @@ import { View, Text, StyleSheet, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import PinInput from '../components/PinInput';
 import PinManagerService from '../services/pinManager';
+import { useAlert } from '../context/AlertContext';
+import { useToast } from '../context/ToastContext';
 
 const SetupPinScreen = ({ navigation }) => {
   const [pin, setPin] = useState('');
   const [error, setError] = useState(false);
+  const { showAlert } = useAlert();
+  const { showSuccess, showError } = useToast();
 
   const handlePinComplete = async (enteredPin) => {
     try {
       // Validasi PIN
       if (!PinManagerService.validatePin(enteredPin)) {
         setError(true);
-        Alert.alert('Error', 'PIN harus 6 digit angka');
+        showError('PIN harus 6 digit angka');
         return;
       }
 
@@ -25,7 +29,7 @@ const SetupPinScreen = ({ navigation }) => {
     } catch (err) {
       console.error('Error in setup PIN:', err);
       setError(true);
-      Alert.alert('Error', 'Terjadi kesalahan saat setup PIN');
+      showError('Terjadi kesalahan saat setup PIN')
     }
   };
 

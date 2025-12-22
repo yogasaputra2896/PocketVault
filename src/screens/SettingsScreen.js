@@ -6,17 +6,16 @@ import {
   ScrollView,
   Pressable,
   Alert,
-  Switch,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import DatabaseService from '../services/database';
+import { useAlert } from '../context/AlertContext';
+import { useToast } from '../context/ToastContext';
 
 const SettingsScreen = ({ navigation }) => {
-  const [darkMode, setDarkMode] = useState(false);
-  const [autoLock, setAutoLock] = useState(true);
-  const [autoLockTime, setAutoLockTime] = useState(5);
+  const { showAlert } = useAlert();
+  const { showSuccess, showError } = useToast();
   const [stats, setStats] = useState({
     accounts: 0,
     notes: 0,
@@ -26,23 +25,8 @@ const SettingsScreen = ({ navigation }) => {
   });
 
   useEffect(() => {
-    loadSettings();
     loadStats();
   }, []);
-
-  const loadSettings = async () => {
-    try {
-      const darkModeValue = await AsyncStorage.getItem('dark_mode');
-      const autoLockValue = await AsyncStorage.getItem('auto_lock');
-      const autoLockTimeValue = await AsyncStorage.getItem('auto_lock_time');
-      
-      if (darkModeValue !== null) setDarkMode(darkModeValue === 'true');
-      if (autoLockValue !== null) setAutoLock(autoLockValue === 'true');
-      if (autoLockTimeValue !== null) setAutoLockTime(parseInt(autoLockTimeValue));
-    } catch (error) {
-      console.error('Error loading settings:', error);
-    }
-  };
 
   const loadStats = async () => {
     try {
@@ -51,7 +35,7 @@ const SettingsScreen = ({ navigation }) => {
       const images = await DatabaseService.getImages();
       const videos = await DatabaseService.getVideos();
       const documents = await DatabaseService.getDocuments();
-      
+
       setStats({
         accounts: accounts.length,
         notes: notes.length,
@@ -64,17 +48,6 @@ const SettingsScreen = ({ navigation }) => {
     }
   };
 
-  const handleDarkModeToggle = async (value) => {
-    setDarkMode(value);
-    await AsyncStorage.setItem('dark_mode', value.toString());
-    Alert.alert('Info', 'Dark mode akan diterapkan setelah restart app');
-  };
-
-  const handleAutoLockToggle = async (value) => {
-    setAutoLock(value);
-    await AsyncStorage.setItem('auto_lock', value.toString());
-  };
-
   const handleChangePIN = () => {
     navigation.navigate('ChangePIN');
   };
@@ -84,57 +57,36 @@ const SettingsScreen = ({ navigation }) => {
   };
 
   const handleClearAllData = () => {
-    Alert.alert(
-      '⚠️ Hapus Semua Data',
-      'PERINGATAN: Ini akan menghapus SEMUA data termasuk akun, catatan, gambar, video, dan dokumen. Aksi ini TIDAK DAPAT dibatalkan!',
-      [
-        { text: 'Batal', style: 'cancel' },
-        {
-          text: 'Konfirmasi Hapus',
-          style: 'destructive',
-          onPress: () => {
-            Alert.alert(
-              'Konfirmasi Terakhir',
-              'Apakah Anda BENAR-BENAR yakin? Semua data akan hilang permanen.',
-              [
-                { text: 'Batal', style: 'cancel' },
-                {
-                  text: 'Ya, Hapus Semua',
-                  style: 'destructive',
-                  onPress: confirmClearAllData,
-                },
-              ]
-            );
-          },
-        },
-      ]
-    );
+    showAlert({
+      title: 'Hapus Semua Data',
+      message:
+        'PERINGATAN:\n\nIni akan menghapus SEMUA data termasuk akun, catatan, gambar, video, dan dokumen.\n\nAksi ini TIDAK DAPAT dibatalkan!',
+      type: 'danger',
+      confirmText: 'Konfirmasi',
+      cancelText: 'Batal',
+      showCancel: true,
+      onConfirm: async () => {
+        await confirmClearAllData();
+      },
+    });
   };
 
   const confirmClearAllData = async () => {
     try {
-      // Reset database
       await DatabaseService.resetDatabase();
-      
-      // Clear secure storage
-      // Note: Keep PIN so user can still login
-      
-      Alert.alert(
-        'Sukses',
-        'Semua data telah dihapus. App akan restart.',
-        [
-          {
-            text: 'OK',
-            onPress: () => {
-              // In production, you might want to restart the app
-              navigation.reset({
-                index: 0,
-                routes: [{ name: 'Home' }],
-              });
-            },
-          },
-        ]
-      );
+
+      showAlert({
+        title: 'Berhasil',
+        message: 'Semua data telah dihapus.',
+        type: 'success',
+        confirmText: 'OK',
+        onConfirm: () => {
+          navigation.reset({
+            index: 0,
+            routes: [{ name: 'Home' }],
+          });
+        },
+      });
     } catch (error) {
       console.error('Error clearing data:', error);
       Alert.alert('Error', 'Gagal menghapus data');
@@ -142,17 +94,18 @@ const SettingsScreen = ({ navigation }) => {
   };
 
   const handleAbout = () => {
-    Alert.alert(
-      'Tentang Pocket Vault',
-      'Pocket Vault v1.0.0\n\n' +
-      'Aplikasi penyimpanan aman dengan enkripsi AES-256.\n\n' +
-      'Dibuat dengan ❤️ menggunakan React Native & Expo.\n\n' +
-      '© 2024 Pocket Vault',
-      [{ text: 'OK' }]
-    );
+    showAlert({
+      title: 'Tentang Pocket Vault',
+      message:
+        'Pocket Vault v1.0.0\n\n' +
+        'Aplikasi penyimpanan aman dengan enkripsi AES-256.\n\n' +
+        'Kelompok 10 © 2025 Pocket Vault',
+      type: 'info',
+      confirmText: 'OK',
+    });
   };
 
-  const SettingItem = ({ icon, title, subtitle, onPress, rightElement, danger }) => (
+  const SettingItem = ({ icon, title, subtitle, onPress, danger }) => (
     <Pressable
       style={({ pressed }) => [
         styles.settingItem,
@@ -161,7 +114,11 @@ const SettingsScreen = ({ navigation }) => {
       onPress={onPress}
     >
       <View style={[styles.iconContainer, danger && styles.iconContainerDanger]}>
-        <Ionicons name={icon} size={24} color={danger ? '#FF3B30' : '#007AFF'} />
+        <Ionicons
+          name={icon}
+          size={24}
+          color={danger ? '#FF3B30' : '#007AFF'}
+        />
       </View>
       <View style={styles.settingContent}>
         <Text style={[styles.settingTitle, danger && styles.settingTitleDanger]}>
@@ -169,9 +126,7 @@ const SettingsScreen = ({ navigation }) => {
         </Text>
         {subtitle && <Text style={styles.settingSubtitle}>{subtitle}</Text>}
       </View>
-      {rightElement || (
-        <Ionicons name="chevron-forward" size={20} color="#999" />
-      )}
+      <Ionicons name="chevron-forward" size={20} color="#999" />
     </Pressable>
   );
 
@@ -185,15 +140,16 @@ const SettingsScreen = ({ navigation }) => {
     </View>
   );
 
-  const totalItems = stats.accounts + stats.notes + stats.images + stats.videos + stats.documents;
+  const totalItems =
+    stats.accounts +
+    stats.notes +
+    stats.images +
+    stats.videos +
+    stats.documents;
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
+      <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Header */}
         <View style={styles.header}>
           <Ionicons name="settings" size={48} color="#007AFF" />
@@ -201,7 +157,7 @@ const SettingsScreen = ({ navigation }) => {
           <Text style={styles.headerSubtitle}>Kelola aplikasi Anda</Text>
         </View>
 
-        {/* Stats Overview */}
+        {/* Stats */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Ringkasan Data</Text>
           <View style={styles.statsGrid}>
@@ -209,107 +165,63 @@ const SettingsScreen = ({ navigation }) => {
             <StatItem icon="document-text" label="Catatan" count={stats.notes} color="#34C759" />
             <StatItem icon="image" label="Gambar" count={stats.images} color="#FF9500" />
             <StatItem icon="videocam" label="Video" count={stats.videos} color="#FF3B30" />
-            <StatItem icon="folder" label="Dokumen" count={stats.documents} color="#5856D6" />
           </View>
+
           <View style={styles.totalCard}>
             <Text style={styles.totalLabel}>Total Item</Text>
             <Text style={styles.totalCount}>{totalItems}</Text>
           </View>
         </View>
 
-        {/* Security Settings */}
+        {/* Security */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Keamanan</Text>
-          
           <SettingItem
             icon="lock-closed"
             title="Ganti PIN Master"
             subtitle="Ubah PIN untuk membuka aplikasi"
             onPress={handleChangePIN}
           />
-          
-          <SettingItem
-            icon="time"
-            title="Auto Lock"
-            subtitle={autoLock ? `Aktif (${autoLockTime} menit)` : 'Nonaktif'}
-            rightElement={
-              <Switch
-                value={autoLock}
-                onValueChange={handleAutoLockToggle}
-                trackColor={{ false: '#ccc', true: '#007AFF' }}
-                thumbColor="#fff"
-              />
-            }
-          />
         </View>
 
-        {/* Data Management */}
+        {/* Data */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Manajemen Data</Text>
-          
           <SettingItem
             icon="cloud-upload"
             title="Backup & Restore"
             subtitle="Backup atau restore data Anda"
             onPress={handleBackupData}
           />
-          
           <SettingItem
             icon="trash"
             title="Hapus Semua Data"
-            subtitle="Hapus semua data vault (tidak termasuk PIN)"
+            subtitle="Hapus semua data vault"
             onPress={handleClearAllData}
             danger
-          />
-        </View>
-
-        {/* Appearance */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Tampilan</Text>
-          
-          <SettingItem
-            icon="moon"
-            title="Dark Mode"
-            subtitle="Tema gelap untuk aplikasi"
-            rightElement={
-              <Switch
-                value={darkMode}
-                onValueChange={handleDarkModeToggle}
-                trackColor={{ false: '#ccc', true: '#007AFF' }}
-                thumbColor="#fff"
-              />
-            }
           />
         </View>
 
         {/* About */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Tentang</Text>
-          
           <SettingItem
             icon="information-circle"
             title="Tentang Aplikasi"
             subtitle="Versi 1.0.0"
             onPress={handleAbout}
           />
-          
-          <SettingItem
-            icon="shield-checkmark"
-            title="Kebijakan Privasi"
-            subtitle="Lihat kebijakan privasi"
-            onPress={() => Alert.alert('Info', 'Kebijakan privasi akan ditampilkan')}
-          />
         </View>
 
-        {/* Footer */}
         <View style={styles.footer}>
           <Text style={styles.footerText}>Pocket Vault v1.0.0</Text>
-          <Text style={styles.footerText}>Doyok Developer &C </Text>
+          <Text style={styles.footerText}>Kelompok 10 </Text>
         </View>
       </ScrollView>
     </SafeAreaView>
   );
 };
+
 
 const styles = StyleSheet.create({
   container: {
@@ -354,22 +266,23 @@ const styles = StyleSheet.create({
   statsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 12,
+    justifyContent: 'space-between',
     marginBottom: 12,
   },
   statCard: {
-    flex: 1,
-    minWidth: '30%',
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
+  width: '48%',          // 🔑 KUNCI 2 KOLOM
+  backgroundColor: '#fff',
+  borderRadius: 12,
+  padding: 16,
+  alignItems: 'center',
+  marginBottom: 12,
+
+  shadowColor: '#000',
+  shadowOffset: { width: 0, height: 2 },
+  shadowOpacity: 0.1,
+  shadowRadius: 4,
+  elevation: 3,
+},
   statIcon: {
     width: 48,
     height: 48,

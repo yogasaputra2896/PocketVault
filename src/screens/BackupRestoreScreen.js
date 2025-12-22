@@ -7,6 +7,7 @@ import {
   Pressable,
   Alert,
   ActivityIndicator,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,198 +16,197 @@ import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import DatabaseService from '../services/database';
 import EncryptionService from '../services/encryption';
+import { useAlert } from '../context/AlertContext';
+import { useToast } from '../context/ToastContext';
 
 const BackupRestoreScreen = ({ navigation }) => {
   const [loading, setLoading] = useState(false);
   const [backupInfo, setBackupInfo] = useState(null);
+  const { showAlert } = useAlert();
+  const { showSuccess, showError } = useToast();
 
+  /* =======================
+     SAVE BACKUP (ANDROID)
+     ======================= */
+  const saveBackupToFolder = async (encryptedBackup, fileName) => {
+    const permission =
+      await FileSystem.StorageAccessFramework
+        .requestDirectoryPermissionsAsync();
+
+    if (!permission.granted) {
+      throw new Error('Permission denied');
+    }
+
+    const fileUri =
+      await FileSystem.StorageAccessFramework.createFileAsync(
+        permission.directoryUri,
+        fileName,
+        'application/octet-stream'
+      );
+
+    await FileSystem.writeAsStringAsync(
+      fileUri,
+      encryptedBackup,
+      { encoding: FileSystem.EncodingType.UTF8 }
+    );
+  };
+
+  /* =======================
+     CREATE BACKUP
+     ======================= */
   const createBackup = async () => {
     try {
       setLoading(true);
-      
-      // Get all data from database
+
+      // 🔐 Ambil data PENTING SAJA
       const accounts = await DatabaseService.getAccounts();
       const notes = await DatabaseService.getNotes();
-      const images = await DatabaseService.getImages();
-      const videos = await DatabaseService.getVideos();
-      const documents = await DatabaseService.getDocuments();
-      
-      // Create backup object
+
+      // ❌ TIDAK ambil images, videos, documents
+
       const backup = {
-        version: '1.0.0',
+        version: '1.1.0',
         timestamp: new Date().toISOString(),
         data: {
           accounts,
           notes,
-          images,
-          videos,
-          documents,
         },
         stats: {
           totalAccounts: accounts.length,
           totalNotes: notes.length,
-          totalImages: images.length,
-          totalVideos: videos.length,
-          totalDocuments: documents.length,
         },
       };
-      
-      // Convert to JSON
+
       const backupJson = JSON.stringify(backup, null, 2);
-      
-      // Encrypt backup (optional but recommended)
-      const encryptedBackup = await EncryptionService.encryptText(backupJson);
-      
-      // Save to file
+      const encryptedBackup =
+        await EncryptionService.encryptText(backupJson);
+
       const fileName = `PocketVault_Backup_${Date.now()}.pvb`;
-      const fileUri = `${FileSystem.documentDirectory}${fileName}`;
-      
-      await FileSystem.writeAsStringAsync(fileUri, encryptedBackup);
-      
-      setLoading(false);
-      
-      // Share file
-      const canShare = await Sharing.isAvailableAsync();
-      if (canShare) {
-        Alert.alert(
-          'Backup Berhasil',
-          'Backup telah dibuat. Simpan file ini di tempat yang aman!',
-          [
-            { text: 'Batal', style: 'cancel' },
-            {
-              text: 'Bagikan',
-              onPress: async () => {
-                await Sharing.shareAsync(fileUri);
-              },
-            },
-          ]
-        );
+      const tempUri = `${FileSystem.documentDirectory}${fileName}`;
+
+      await FileSystem.writeAsStringAsync(tempUri, encryptedBackup);
+
+      if (Platform.OS === 'android') {
+        await saveBackupToFolder(encryptedBackup, fileName);
       } else {
-        Alert.alert(
-          'Backup Berhasil',
-          `File backup tersimpan di:\n${fileUri}\n\nSimpan file ini di tempat yang aman!`
-        );
+        await Sharing.shareAsync(tempUri);
       }
-      
+
       setBackupInfo({
         fileName,
         timestamp: new Date().toLocaleString('id-ID'),
-        totalItems: backup.stats.totalAccounts + backup.stats.totalNotes + 
-                    backup.stats.totalImages + backup.stats.totalVideos + 
-                    backup.stats.totalDocuments,
+        totalItems:
+          backup.stats.totalAccounts +
+          backup.stats.totalNotes,
       });
-      
+
+      showAlert({
+        title: 'Backup Berhasil',
+        message: 'Backup data akun & catatan berhasil dibuat.',
+        type: 'success',
+        confirmText: 'OK',
+      });
+
+
     } catch (error) {
-      console.error('Error creating backup:', error);
+      console.error('Backup error:', error);
+      showError('Gagal membuat backup')
+    } finally {
       setLoading(false);
-      Alert.alert('Error', 'Gagal membuat backup');
     }
   };
 
-  const restoreBackup = async () => {
-    try {
-      Alert.alert(
-        '⚠️ Restore Backup',
-        'PERINGATAN: Restore akan menimpa semua data yang ada saat ini. Lanjutkan?',
-        [
-          { text: 'Batal', style: 'cancel' },
-          {
-            text: 'Lanjutkan',
-            style: 'destructive',
-            onPress: performRestore,
-          },
-        ]
-      );
-    } catch (error) {
-      console.error('Error in restore:', error);
-    }
+
+  /* =======================
+     RESTORE BACKUP
+     ======================= */
+  const restoreBackup = () => {
+    showAlert({
+    title: 'Restore Backup',
+    message: 'PERINGATAN: Restore akan menimpa semua data yang ada.',
+    type: 'danger',
+    confirmText: 'Lanjutkan',
+    cancelText: 'Batal',
+    showCancel: true,
+    onConfirm: performRestore,
+  });
+
   };
 
   const performRestore = async () => {
-    try {
-      setLoading(true);
-      
-      // Pick backup file
-      const result = await DocumentPicker.getDocumentAsync({
-        type: '*/*',
-        copyToCacheDirectory: true,
-      });
-      
-      if (result.canceled) {
-        setLoading(false);
-        return;
-      }
-      
-      // Read file
-      const encryptedBackup = await FileSystem.readAsStringAsync(result.assets[0].uri);
-      
-      // Decrypt
-      const backupJson = await EncryptionService.decryptText(encryptedBackup);
-      
-      // Parse JSON
-      const backup = JSON.parse(backupJson);
-      
-      // Validate backup structure
-      if (!backup.version || !backup.data) {
-        throw new Error('Invalid backup file');
-      }
-      
-      // Clear current data
-      await DatabaseService.resetDatabase();
-      
-      // Restore accounts
-      if (backup.data.accounts && backup.data.accounts.length > 0) {
-        for (const account of backup.data.accounts) {
-          await DatabaseService.createAccount({
-            site_name: account.site_name,
-            username: account.username,
-            password: account.password,
-            note: account.note || '',
-            logo_url: account.logo_url || '',
-          });
-        }
-      }
-      
-      // Restore notes
-      if (backup.data.notes && backup.data.notes.length > 0) {
-        for (const note of backup.data.notes) {
-          await DatabaseService.createNote({
-            title: note.title,
-            content: note.content,
-          });
-        }
-      }
-      
-      // Note: Images, videos, and documents need their encrypted files
-      // For now, we only restore metadata
-      // In production, you'd need to include the actual encrypted files
-      
-      setLoading(false);
-      
-      Alert.alert(
-        'Restore Berhasil',
-        `Data berhasil di-restore!\n\n` +
-        `Akun: ${backup.data.accounts?.length || 0}\n` +
-        `Catatan: ${backup.data.notes?.length || 0}\n\n` +
-        `Note: Media files (gambar, video, dokumen) harus di-restore secara manual.`,
-        [
-          {
-            text: 'OK',
-            onPress: () => navigation.goBack(),
-          },
-        ]
-      );
-      
-    } catch (error) {
-      console.error('Error restoring backup:', error);
-      setLoading(false);
-      Alert.alert(
-        'Error',
-        'Gagal restore backup. Pastikan file backup valid dan tidak corrupt.'
-      );
-    }
-  };
+  try {
+    setLoading(true);
 
+    const result = await DocumentPicker.getDocumentAsync({
+      type: '*/*',
+      copyToCacheDirectory: true,
+    });
+
+    if (result.canceled) {
+      setLoading(false);
+      return;
+    }
+
+    const encryptedBackup =
+      await FileSystem.readAsStringAsync(
+        result.assets[0].uri
+      );
+
+    const backupJson =
+      await EncryptionService.decryptText(encryptedBackup);
+
+    const backup = JSON.parse(backupJson);
+
+    if (!backup.version || !backup.data) {
+      throw new Error('Invalid backup');
+    }
+
+    await DatabaseService.resetBackupData();
+
+    // ✅ Restore akun
+    for (const acc of backup.data.accounts || []) {
+      await DatabaseService.createAccount({
+        site_name: acc.site_name,
+        username: acc.username,
+        password: acc.password,
+        note: acc.note || '',
+        logo_url: acc.logo_url || '',
+      });
+    }
+
+    // ✅ Restore catatan
+    for (const note of backup.data.notes || []) {
+      await DatabaseService.createNote({
+        title: note.title,
+        content: note.content,
+      });
+    }
+
+    showAlert({
+      title: 'Restore Berhasil',
+      message:
+        `Data berhasil di-restore:\n\n` +
+        `• Akun: ${backup.data.accounts?.length || 0}\n` +
+        `• Catatan: ${backup.data.notes?.length || 0}\n\n` +
+        `Media tidak termasuk dalam backup.`,
+      type: 'success',
+      confirmText: 'OK',
+      onConfirm: () => navigation.goBack(),
+    });
+
+
+  } catch (error) {
+    console.error('Restore error:', error);
+    showError('Gagal restore backup. File tidak valid.')
+  } finally {
+    setLoading(false);
+  }
+};
+
+
+  /* =======================
+     LOADING STATE
+     ======================= */
   if (loading) {
     return (
       <SafeAreaView style={styles.container}>
@@ -324,7 +324,7 @@ const BackupRestoreScreen = ({ navigation }) => {
           <View style={styles.tipCard}>
             <Ionicons name="warning" size={20} color="#FF3B30" />
             <Text style={styles.tipText}>
-              Media files (gambar, video, dokumen) harus di-backup manual
+              Media files (gambar, video) harus di-backup manual
             </Text>
           </View>
         </View>
@@ -339,7 +339,7 @@ const BackupRestoreScreen = ({ navigation }) => {
             • Enkripsi: AES-256
           </Text>
           <Text style={styles.formatText}>
-            • Konten: Akun, Catatan, Metadata Media
+            • Konten: Akun, Catatan
           </Text>
           <Text style={styles.formatText}>
             • Tidak Termasuk: Encrypted media files

@@ -6,6 +6,9 @@ const AlertContext = createContext(null);
 export const AlertProvider = ({ children }) => {
   const [alert, setAlert] = useState(null);
 
+  /**
+   * Alert standar (1–2 tombol)
+   */
   const showAlert = ({
     title,
     message,
@@ -17,6 +20,7 @@ export const AlertProvider = ({ children }) => {
     onCancel,
   }) => {
     setAlert({
+      mode: 'default',
       title,
       message,
       type,
@@ -28,12 +32,36 @@ export const AlertProvider = ({ children }) => {
     });
   };
 
+  /**
+   * 🔥 Alert 3 tombol (Rename / Delete / Batal)
+   */
+  const showOptionAlert = ({
+    title,
+    message,
+    onRename,
+    onDelete,
+  }) => {
+    setAlert({
+      mode: 'options',
+      title,
+      message,
+      onRename,
+      onDelete,
+    });
+  };
+
   const hideAlert = () => {
     setAlert(null);
   };
 
   return (
-    <AlertContext.Provider value={{ showAlert, hideAlert }}>
+    <AlertContext.Provider
+      value={{
+        showAlert,
+        showOptionAlert,
+        hideAlert,
+      }}
+    >
       {children}
       <CustomAlertModal alert={alert} onClose={hideAlert} />
     </AlertContext.Provider>

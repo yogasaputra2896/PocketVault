@@ -9,6 +9,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import PinInput from '../components/PinInput';
 import PinManagerService from '../services/pinManager';
+import { useAlert } from '../context/AlertContext';
+import { useToast } from '../context/ToastContext';
 
 const ChangePINScreen = ({ navigation }) => {
   const [step, setStep] = useState(1); // 1: old PIN, 2: new PIN, 3: confirm new PIN
@@ -16,6 +18,8 @@ const ChangePINScreen = ({ navigation }) => {
   const [newPin, setNewPin] = useState('');
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(false);
+  const { showAlert } = useAlert();
+  const { showSuccess, showError } = useToast();
 
   const handleOldPinComplete = async (enteredPin) => {
     try {
@@ -30,7 +34,7 @@ const ChangePINScreen = ({ navigation }) => {
         setError(false);
       } else {
         setError(true);
-        Alert.alert('PIN Salah', 'PIN lama yang Anda masukkan salah');
+        showError('PIN lama yang Anda masukkan salah')
       }
       
       setLoading(false);
@@ -38,7 +42,7 @@ const ChangePINScreen = ({ navigation }) => {
       console.error('Error verifying old PIN:', err);
       setError(true);
       setLoading(false);
-      Alert.alert('Error', 'Terjadi kesalahan saat verifikasi PIN');
+      showError('Terjadi kesalahan saat verifikasi PIN')
     }
   };
 
@@ -46,14 +50,15 @@ const ChangePINScreen = ({ navigation }) => {
     // Validasi PIN
     if (!PinManagerService.validatePin(enteredPin)) {
       setError(true);
-      Alert.alert('Error', 'PIN harus 6 digit angka');
+      showError('PIN harus 6 digit angka')
+      
       return;
     }
 
     // Check if same as old PIN
     if (enteredPin === oldPin) {
       setError(true);
-      Alert.alert('Error', 'PIN baru tidak boleh sama dengan PIN lama');
+      showError('PIN baru tidak boleh sama dengan PIN lama')
       return;
     }
 
@@ -67,20 +72,17 @@ const ChangePINScreen = ({ navigation }) => {
       // Check if matches new PIN
       if (enteredPin !== newPin) {
         setError(true);
-        Alert.alert(
-          'PIN Tidak Cocok',
-          'PIN konfirmasi tidak sama dengan PIN baru. Silakan coba lagi.',
-          [
-            {
-              text: 'OK',
-              onPress: () => {
-                // Back to step 2
-                setStep(2);
-                setNewPin('');
-              }
-            }
-          ]
-        );
+        showAlert({
+          title: 'PIN Tidak Cocok',
+          message: 'PIN konfirmasi tidak sama dengan PIN baru. Silakan coba lagi.',
+          type: 'danger',
+          confirmText: 'OK',
+          onConfirm: () => {
+            // Back to step 2
+            setStep(2);
+            setNewPin('');
+          },
+        });
         return;
       }
 

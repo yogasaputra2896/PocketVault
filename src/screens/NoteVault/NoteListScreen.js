@@ -11,7 +11,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
-
 import DatabaseService from '../../services/database';
 import EncryptionService from '../../services/encryption';
 import { useAlert } from '../../context/AlertContext';

@@ -44,14 +44,6 @@ const HomeScreen = ({ navigation }) => {
       color: '#FF3B30',
       route: 'VideoList',
     },
-    {
-      id: 'documents',
-      title: 'Document Vault',
-      description: 'PDF, Word, Excel terlindungi',
-      icon: 'folder',
-      color: '#5856D6',
-      route: 'DocumentList',
-    },
   ];
 
   const handleFeaturePress = (route) => {
